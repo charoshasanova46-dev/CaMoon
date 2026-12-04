@@ -1,0 +1,38 @@
+# dependencies
+node_modules
+.pnp
+.pnp.js
+
+# next.js
+.next
+out
+build
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+
+# misc
+.DS_Store
+*.pem
+*.log
+logs
+coverage
+dist
+
+# environment variables — never commit secrets
+.env
+.env*.local
+.env.production
+.env.development
+
+# tooling
+.turbo
+.idea
+.vscode/*
+!.vscode/extensions.json
+
+# playwright test artefacts
+test-results
+playwright-report
+blob-report
+/e2e-results
