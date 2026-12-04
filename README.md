@@ -1,6 +1,8 @@
 # Camoon — restoran va kafelar (ERP demo)
 
-**Muallif: Hasanova Charos**
+**Muallif: Charos Hasanova**
+
+Jonli sayt: [https://camoon.vercel.app](https://camoon.vercel.app)
 
 Camoon — Toshkentdagi oltita namunaviy restoran va kafe uchun menyu, stol bron qilish va boshqaruv platformasi. Interfeys o‘zbekcha, ruscha va inglizcha ishlaydi; til tanlovi saqlanadi. Masalan, `/venues?lang=ru` va `/venues?lang=en` havolalari tegishli tilda ochiladi. Ma’lumotlar Next.js App Router orqali PostgreSQL bazasida Drizzle ORM bilan saqlanadi.
 
