@@ -1,4 +1,5 @@
 import "server-only";
+import { contactAddress, contactPhone } from "@/lib/contact";
 import { venues } from "@/lib/venues";
 import type { Locale } from "@/lib/locale";
 
@@ -13,23 +14,25 @@ const systemPrompt = `Siz Camoon qo‘llab-quvvatlash AI agentisiz. Camoon — T
 Joylari:
 ${venueLines}
 
+Umumiy aloqa: ${contactAddress} · ${contactPhone}
+
 Foydali yo‘llar:
 - /venues — katalog
-- /venues/{id} — joy tafsiloti (masalan /venues/luna)
+- /venues/{id} — joy tafsiloti
 - /menu?venue={id} — menyu
 - /booking?venue={id} — stol bron
 - /auth — demo yoki shaxsiy kirish
-- /cabinet — mehmon kabineti
-- /table/{n}?venue={id} — QR stol xizmati
+- /cabinet — mehmon kabineti (buyurtmalar tarixi)
 - /manager — xodimlar paneli
 
 Qoidalar:
-- Faqat Camoon haqida yordam bering. Tibbiy, moliyaviy yoki siyosiy maslahat bermang.
+- Faqat Camoon haqida yordam bering.
 - Javoblar qisqa, do‘stona va aniq bo‘lsin (2–6 jumla).
 - Foydalanuvchi tiliga mos javob bering (uz / ru / en).
-- Demo hisoblar: Mehmon, Ofitsiant, Oshpaz, Kassir, Menejer, Admin — /auth da bir bosishda (CAMOON_DEMO_MODE=true bo‘lsa).
-- Payme/Click — sinov to‘lovi, haqiqiy pul yechilmaydi.
-- Noma’lum bo‘lsa, /venues yoki Demo kirishni taklif qiling.`;
+- Shikoyat yoki sifatsiz buyurtmada avval uzr so‘rang, keyin telefon va /cabinet ni ko‘rsating.
+- Restoran egasi/menejer bilan bog‘lanishda telefon raqam va joy sahifasini bering.
+- Yozuv xatolarini tushuning (/vemues → /venues).
+- Payme/Click — sinov to‘lovi.`;
 
 function localeHint(locale: Locale) {
   if (locale === "ru") return "Отвечай только на русском.";
@@ -38,28 +41,65 @@ function localeHint(locale: Locale) {
 }
 
 function normalize(text: string) {
-  return text.toLowerCase().replace(/[’‘ʻʼ`]/g, "'").replace(/\s+/g, " ").trim();
+  return text
+    .toLowerCase()
+    .replace(/[’‘ʻʼ`´]/g, "'")
+    .replace(/[^\p{L}\p{N}\s/?.+-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Loose match: ignore apostrophes and repeated letters so "boglansam" / "bog'lan" still hit. */
+function fold(text: string) {
+  return normalize(text).replace(/'/g, "").replace(/(.)\1+/g, "$1");
 }
 
 function has(text: string, ...words: string[]) {
-  return words.some((word) => text.includes(word));
+  const folded = fold(text);
+  return words.some((word) => folded.includes(fold(word)));
 }
 
 function replyFor(locale: Locale, uz: string, ru: string, en: string) {
   return locale === "ru" ? ru : locale === "en" ? en : uz;
 }
 
+function findVenue(text: string) {
+  const folded = fold(text);
+  return venues.find((item) => folded.includes(fold(item.id)) || folded.includes(fold(item.name))) ?? null;
+}
+
+function looksLikeVenuesPath(text: string) {
+  return /\/?v[eia]?n?u?e?s?\b/.test(fold(text)) || has(text, "venues", "vemues", "venus", "venyues", "katalog");
+}
+
+function contactReply(locale: Locale, venue: ReturnType<typeof findVenue>) {
+  if (venue) {
+    return replyFor(
+      locale,
+      `${venue.name} bilan bog‘lanish: ${venue.phone}. Joylashuv: ${venue.area.uz}. Tafsilot va ish vaqti: /venues/${venue.id}. Umumiy Camoon liniyasi: ${contactPhone}.`,
+      `Связь с ${venue.name}: ${venue.phone}. Район: ${venue.area.ru}. Страница: /venues/${venue.id}. Общая линия Camoon: ${contactPhone}.`,
+      `Contact ${venue.name} at ${venue.phone} (${venue.area.en}). Details: /venues/${venue.id}. Camoon main line: ${contactPhone}.`,
+    );
+  }
+  return replyFor(
+    locale,
+    `Restoran egasi yoki menejer bilan bog‘lanish uchun joy telefonini oching yoki umumiy raqamga qo‘ng‘iroq qiling: ${contactPhone} (${contactAddress}). Har bir joy sahifasida alohida telefon bor — /venues. Kerakli joyni yozsangiz, aniq raqamni aytaman.`,
+    `Чтобы связаться с владельцем или менеджером, откройте телефон заведения или позвоните на общий номер: ${contactPhone} (${contactAddress}). У каждого места свой номер на странице /venues. Напишите название — дам точный номер.`,
+    `To reach the owner or manager, use the venue phone or call Camoon at ${contactPhone} (${contactAddress}). Each place lists its number on /venues. Tell me the venue name for the exact number.`,
+  );
+}
+
 /** Built-in Camoon support agent used when no LLM key is configured. */
 export function localSupportReply(message: string, locale: Locale): string {
   const text = normalize(message);
-  const venue = venues.find((item) => text.includes(item.id) || text.includes(normalize(item.name)));
+  const venue = findVenue(text);
 
-  if (has(text, "salom", "assalom", "hello", "hi", "привет", "здравствуй")) {
+  if (has(text, "salom", "assalom", "hello", "hi", "привет", "здравствуй") && text.split(" ").length <= 4) {
     return replyFor(
       locale,
-      "Assalomu alaykum! Men Camoon qo‘llab-quvvatlash AI agentiman. Restoranlar, menyu, bron yoki demo kirish haqida so‘rang.",
-      "Здравствуйте! Я AI-агент поддержки Camoon. Спросите про рестораны, меню, бронь или демо-вход.",
-      "Hello! I’m Camoon’s AI support agent. Ask about venues, menus, booking, or demo login.",
+      "Assalomu alaykum! Men Camoon qo‘llab-quvvatlash AI agentiman. Restoranlar, menyu, bron, buyurtma yoki egasi bilan bog‘lanish haqida so‘rang.",
+      "Здравствуйте! Я AI-агент поддержки Camoon. Спросите про рестораны, меню, бронь, заказ или связь с заведением.",
+      "Hello! I’m Camoon’s AI support agent. Ask about venues, menus, booking, orders, or how to contact a restaurant.",
     );
   }
 
@@ -72,20 +112,41 @@ export function localSupportReply(message: string, locale: Locale): string {
     );
   }
 
-  if (has(text, "bron", "stol", "reserve", "booking", "бронь", "забронир", "table")) {
+  // Owner / manager / phone contact — before venue listing
+  if (
+    has(text, "ega", "egas", "egasi", "owner", "владел", "хоз", "menejer bilan", "manager bilan", "boglan", "boglansam", "boglanish", "aloqa", "telefon", "contact", "позвон", "связат", "call", "support", "yordamchi")
+    || (has(text, "qanaqa", "qanday", "how") && has(text, "boglan", "boglansam", "aloqa", "telefon", "ega"))
+  ) {
+    return contactReply(locale, venue);
+  }
+
+  // Complaints / bad order quality — before generic "buyurtma"
+  if (
+    has(text, "yomon", "sovuq", "buzil", "kechik", "noto'g'ri", "notogri", "shikoyat", "muammo", "problem", "complaint", "bad", "wrong", "cold", "late", "испорч", "жалоб", "плох", "опозда")
+    || (has(text, "buyurtma", "buyutma", "order", "заказ") && has(text, "yomon", "ahvol", "keldi", "chiqmadi", "kelmadi", "xato"))
+  ) {
     return replyFor(
       locale,
-      "Stol bron qilish: kerakli joyni tanlang → «Joy bron qilish» → sana, vaqt, zal va stolni tanlang → aloqa ma’lumotlarini kiriting. Masalan: /booking?venue=milliy",
-      "Чтобы забронировать стол: выберите заведение → «Забронировать стол» → дату, время, зал и стол → контакты. Например: /booking?venue=milliy",
-      "To book a table: pick a venue → Book a table → choose date, time, hall and table → enter contact details. Example: /booking?venue=milliy",
+      `Kechirasiz, noqulaylik uchun uzr. Buyurtma holatini /cabinet da tekshiring (buyurtma kodi bilan). Muammoni tezroq hal qilish uchun joy telefoniga qo‘ng‘iroq qiling${venue ? ` — ${venue.name}: ${venue.phone}` : ` yoki umumiy raqam: ${contactPhone}`}. Qaysi joy va buyurtma kodi ekanini yozsangiz, keyingi qadamni aniq aytaman.`,
+      `Извините за неудобство. Проверьте заказ в /cabinet по коду. Для быстрого решения позвоните в заведение${venue ? ` — ${venue.name}: ${venue.phone}` : ` или на общий номер: ${contactPhone}`}. Напишите заведение и код заказа — подскажу точный шаг.`,
+      `Sorry about that. Check the order in /cabinet with your order code. For a faster fix, call the venue${venue ? ` — ${venue.name}: ${venue.phone}` : ` or Camoon at ${contactPhone}`}. Share the venue and order code and I’ll guide the next step.`,
     );
   }
 
-  if (has(text, "menyu", "taom", "ovqat", "menu", "dish", "еда", "блюд", "пицца", "палов", "plov", "pizza", "ramen", "qahva", "кофе")) {
+  if (has(text, "bron", "band", "reserve", "booking", "бронь", "забронир") || (has(text, "stol") && has(text, "qanday", "qanaqa", "how", "как"))) {
+    return replyFor(
+      locale,
+      "Stol bron qilish: 1) /venues dan joyni tanlang 2) «Joy bron qilish» 3) sana, vaqt, zal va stolni tanlang 4) ism va telefonni kiriting. Tez yo‘l: /booking?venue=milliy",
+      "Бронь стола: 1) выберите место в /venues 2) «Забронировать стол» 3) дату, время, зал и стол 4) имя и телефон. Быстрый путь: /booking?venue=milliy",
+      "To book a table: 1) pick a venue on /venues 2) Book a table 3) choose date, time, hall and table 4) enter name and phone. Shortcut: /booking?venue=milliy",
+    );
+  }
+
+  if (has(text, "menyu", "taom", "menu", "dish", "еда", "блюд", "пицца", "plov", "palov", "pizza", "ramen", "qahva", "кофе", "somsa", "manti")) {
     if (venue) {
       return replyFor(
         locale,
-        `${venue.name} menyusini /menu?venue=${venue.id} da ko‘ring. Mashhur taomlar joy sahifasida ham chiqadi.`,
+        `${venue.name} menyusi: /menu?venue=${venue.id}. Mashhur taomlar joy sahifasida ham chiqadi.`,
         `Меню ${venue.name}: /menu?venue=${venue.id}. Популярные блюда также на странице заведения.`,
         `See the ${venue.name} menu at /menu?venue=${venue.id}. Popular dishes also appear on the venue page.`,
       );
@@ -98,7 +159,7 @@ export function localSupportReply(message: string, locale: Locale): string {
     );
   }
 
-  if (has(text, "demo", "kirish", "login", "admin", "menejer", "mehmon", "ofitsiant", "oshpaz", "kassir", "вход", "менеджер", "гость", "guest", "manager", "waiter", "kitchen", "cashier")) {
+  if (has(text, "demo") || (has(text, "kirish", "login", "вход") && has(text, "demo", "rol", "mehmon", "admin", "menejer", "guest", "manager"))) {
     return replyFor(
       locale,
       "Demo kirish /auth sahifasida. Rolni tanlang: Mehmon, Ofitsiant, Oshpaz, Kassir, Menejer yoki Admin — parol kerak emas (demo rejim yoqilganda). Shaxsiy hisob uchun ham shu yerda ro‘yxatdan o‘tish mumkin.",
@@ -125,7 +186,7 @@ export function localSupportReply(message: string, locale: Locale): string {
     );
   }
 
-  if (has(text, "ish vaqt", "soat", "ochil", "hours", "open", "закрыт", "режим", "vaqt")) {
+  if (has(text, "ish vaqt", "soat", "ochilish", "hours", "open", "закрыт", "режим работы")) {
     if (venue) {
       return replyFor(
         locale,
@@ -136,13 +197,14 @@ export function localSupportReply(message: string, locale: Locale): string {
     }
     return replyFor(
       locale,
-      "Har bir joyning o‘z ish vaqti bor — odatda ertalabdan kechgacha. Aniq soat uchun joy nomini yozing yoki /venues ni oching.",
-      "У каждого заведения своё расписание — обычно с утра до вечера. Напишите название места или откройте /venues.",
-      "Each venue has its own hours — usually morning to evening. Name a venue or open /venues for details.",
+      "Har bir joyning o‘z ish vaqti bor. Aniq soat uchun joy nomini yozing yoki /venues ni oching.",
+      "У каждого заведения своё расписание. Напишите название места или откройте /venues.",
+      "Each venue has its own hours. Name a venue or open /venues for details.",
     );
   }
 
-  if (has(text, "kabinet", "buyurtma", "order", "cabinet", "account", "кабинет", "заказ", "bonus", "ball")) {
+  if (has(text, "kabinet", "cabinet", "account", "кабинет", "bonus", "ball", "sevimli")
+    || (has(text, "buyurtma", "buyutma", "order", "заказ") && !has(text, "yomon", "ahvol", "shikoyat"))) {
     return replyFor(
       locale,
       "Mehmon kabinetida (/cabinet) buyurtmalar, bronlar, sevimlilar va bonuslar ko‘rinadi. Tez sinash uchun /auth da Mehmon demosini tanlang.",
@@ -151,13 +213,30 @@ export function localSupportReply(message: string, locale: Locale): string {
     );
   }
 
-  if (has(text, "restoran", "kafe", "joy", "venue", "ресторан", "кафе", "where", "qayer", "каталог", "camoon milliy", "saffron", "luna", "forno", "yuzu", "zaytun")) {
+  if (looksLikeVenuesPath(text) || has(text, "qanday restoran", "qanaqa restoran", "qanday joy", "какие ресторан", "what restaurant", "which venue", "katalog")) {
     if (venue) {
       return replyFor(
         locale,
-        `${venue.name} — ${venue.description.uz} ${venue.area.uz}da joylashgan, ${venue.opens}–${venue.closes}. Tafsilot: /venues/${venue.id}`,
-        `${venue.name} — ${venue.description.ru} Район: ${venue.area.ru}, часы ${venue.opens}–${venue.closes}. Подробнее: /venues/${venue.id}`,
-        `${venue.name} — ${venue.description.en} Located in ${venue.area.en}, open ${venue.opens}–${venue.closes}. Details: /venues/${venue.id}`,
+        `${venue.name} — ${venue.description.uz} ${venue.area.uz}da, ${venue.opens}–${venue.closes}. Telefon: ${venue.phone}. Sahifa: /venues/${venue.id}`,
+        `${venue.name} — ${venue.description.ru} Район: ${venue.area.ru}, ${venue.opens}–${venue.closes}. Телефон: ${venue.phone}. Страница: /venues/${venue.id}`,
+        `${venue.name} — ${venue.description.en} ${venue.area.en}, ${venue.opens}–${venue.closes}. Phone: ${venue.phone}. Page: /venues/${venue.id}`,
+      );
+    }
+    return replyFor(
+      locale,
+      "Camoon’da 6 ta joy: Camoon Milliy, Saffron Grill, Luna Café, Forno Italiano, Yuzu Kitchen va Zaytun Garden. Katalog: /venues — u yerdan menyu va bronni ochasiz.",
+      "В Camoon 6 заведений: Camoon Milliy, Saffron Grill, Luna Café, Forno Italiano, Yuzu Kitchen и Zaytun Garden. Каталог: /venues — оттуда меню и бронь.",
+      "Camoon has 6 venues: Camoon Milliy, Saffron Grill, Luna Café, Forno Italiano, Yuzu Kitchen and Zaytun Garden. Open /venues for menus and booking.",
+    );
+  }
+
+  if (has(text, "restoran", "kafe", "joy", "venue", "ресторан", "кафе", "camoon milliy", "saffron", "luna", "forno", "yuzu", "zaytun")) {
+    if (venue) {
+      return replyFor(
+        locale,
+        `${venue.name} — ${venue.description.uz} ${venue.area.uz}da joylashgan, ${venue.opens}–${venue.closes}. Telefon: ${venue.phone}. Tafsilot: /venues/${venue.id}`,
+        `${venue.name} — ${venue.description.ru} Район: ${venue.area.ru}, часы ${venue.opens}–${venue.closes}. Телефон: ${venue.phone}. Подробнее: /venues/${venue.id}`,
+        `${venue.name} — ${venue.description.en} Located in ${venue.area.en}, open ${venue.opens}–${venue.closes}. Phone: ${venue.phone}. Details: /venues/${venue.id}`,
       );
     }
     return replyFor(
@@ -168,20 +247,11 @@ export function localSupportReply(message: string, locale: Locale): string {
     );
   }
 
-  if (has(text, "aloqa", "telefon", "contact", "телефон", "call", "bog'lan", "support", "yordam", "помощь")) {
-    return replyFor(
-      locale,
-      "Umumiy aloqa: Toshkent, O‘zbekiston · +998 90 123 45 67. Har bir joyning o‘z telefoni ham bor — joy sahifasida ko‘rinadi. Men shu chatda ham yordam beraman.",
-      "Общий контакт: Ташкент, Узбекистан · +998 90 123 45 67. У каждого заведения свой номер — на его странице. Я тоже помогу в этом чате.",
-      "General contact: Tashkent, Uzbekistan · +998 90 123 45 67. Each venue also lists its own phone. I can help right here in chat too.",
-    );
-  }
-
   return replyFor(
     locale,
-    "Men Camoon bo‘yicha yordam beraman: joylar, menyu, bron, demo kirish, to‘lov va kabinet. Aniqroq yozing yoki /venues ni oching.",
-    "Я помогаю по Camoon: заведения, меню, бронь, демо-вход, оплата и кабинет. Уточните вопрос или откройте /venues.",
-    "I can help with Camoon venues, menus, booking, demo login, payments and the guest cabinet. Ask more specifically or open /venues.",
+    `Tushundim, lekin savolni aniqroq yozing. Men yordam bera olaman: joylar (/venues), bron, menyu, demo kirish, to‘lov, buyurtma muammosi yoki egasi bilan aloqa (${contactPhone}).`,
+    `Понял, но уточните вопрос. Могу помочь с заведениями (/venues), бронью, меню, демо-входом, оплатой, проблемой заказа или связью с заведением (${contactPhone}).`,
+    `Got it, but please be a bit more specific. I can help with venues (/venues), booking, menus, demo login, payments, order issues, or contacting a restaurant (${contactPhone}).`,
   );
 }
 
@@ -207,7 +277,7 @@ async function llmReply(messages: SupportMessage[], locale: Locale): Promise<str
     },
     body: JSON.stringify({
       model,
-      temperature: 0.4,
+      temperature: 0.35,
       max_tokens: 420,
       messages: [
         { role: "system", content: `${systemPrompt}\n${localeHint(locale)}` },
