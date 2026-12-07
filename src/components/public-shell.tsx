@@ -10,6 +10,7 @@ import { LanguageSwitch, useI18n } from "./i18n";
 import { clock, orderTypes, type OrderType } from "@/lib/domain";
 import { request, useStore } from "./store";
 import { Brand, Empty, errorMessage, Loading, Modal, Ornament } from "./ui";
+import { openSupportChat, SupportChat } from "./support-chat";
 
 const nav = [{ path: "/", label: "Bosh sahifa" }, { path: "/venues", label: "Restoranlar" }, { path: "/menu", label: "Menyu", scoped: true }, { path: "/booking", label: "Bron qilish", scoped: true }];
 const alertIcons = { booking: CalendarDays, order: ChefHat, waiter: Bell, bill: ReceiptText, system: Bell };
@@ -109,11 +110,11 @@ export function Footer() {
   const { t } = useI18n();
   const { venueId } = useStore();
   return <footer className="public-footer" id="aloqa"><div className="frame">
-    <div className="footer-main"><div><Brand/><p>{t("Camoon’da Toshkent restoran va kafelarini toping, menyularni ko‘ring va stol bron qiling.")}</p></div><div><h3>{t("Sahifalar")}</h3><Link href="/venues">{t("Restoran va kafelar")}</Link><Link href={venueUrl("/menu", venueId)}>{t("Menyu")}</Link><Link href={venueUrl("/booking", venueId)}>{t("Joy bron qilish")}</Link><Link href="/#biz-haqimizda">{t("Biz haqimizda")}</Link></div><div><h3>{t("Aloqa")}</h3><a href={contactMap} target="_blank" rel="noreferrer"><MapPin size={17}/> {t(contactAddress)}</a><a href={contactTel}><Phone size={16}/> {contactPhone}</a></div><div className="footer-ornament"><Ornament size={91}/></div></div>
+    <div className="footer-main"><div><Brand/><p>{t("Camoon’da Toshkent restoran va kafelarini toping, menyularni ko‘ring va stol bron qiling.")}</p></div><div><h3>{t("Sahifalar")}</h3><Link href="/venues">{t("Restoran va kafelar")}</Link><Link href={venueUrl("/menu", venueId)}>{t("Menyu")}</Link><Link href={venueUrl("/booking", venueId)}>{t("Joy bron qilish")}</Link><Link href="/#biz-haqimizda">{t("Biz haqimizda")}</Link><button type="button" className="footer-support" onClick={() => openSupportChat()}>{t("Qo‘llab-quvvatlash")}</button></div><div><h3>{t("Aloqa")}</h3><a href={contactMap} target="_blank" rel="noreferrer"><MapPin size={17}/> {t(contactAddress)}</a><a href={contactTel}><Phone size={16}/> {contactPhone}</a><button type="button" className="footer-support" onClick={() => openSupportChat()}>{t("AI yordamchi bilan gaplashish")}</button></div><div className="footer-ornament"><Ornament size={91}/></div></div>
     <div className="footer-bottom"><span>© {new Date().getFullYear()} {t("Camoon. Barcha huquqlar himoyalangan.")}</span><Link href={venueUrl("/auth", venueId)}>{t("Hisobimga kirish")} <ArrowRight size={15}/></Link></div>
   </div></footer>;
 }
 export function PublicShell({ children }: { children: ReactNode }) { const { t } = useI18n();
   const { venueId } = useStore();
-  return <><a className="skip-link" href="#main-content">{t("Asosiy tarkibga o‘tish")}</a><Header/><main id="main-content" className="public-main">{children}</main><Footer/><CartDrawer key={venueId}/></>;
+  return <><a className="skip-link" href="#main-content">{t("Asosiy tarkibga o‘tish")}</a><Header/><main id="main-content" className="public-main">{children}</main><Footer/><CartDrawer key={venueId}/><SupportChat/></>;
 }

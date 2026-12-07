@@ -365,4 +365,24 @@ Demo sessiyasi ochilmadi. Qaytadan urinib ko‘ring.	Не удалось отк�
 Sessiya saqlanmadi. Demo hisobini tanlang yoki Camoon’ni yangi oynada oching.	Не удалось сохранить сеанс. Выберите демо-аккаунт или откройте Camoon в новом окне.	Your session couldn’t be saved. Choose a demo account or open Camoon in a new window.
 Umumiy demo profilini o‘zgartirib bo‘lmaydi.	Общий демо-профиль нельзя изменить.	The shared demo profile can’t be edited.
 Umumiy demo hisobini bloklab bo‘lmaydi.	Общий демо-аккаунт нельзя заблокировать.	The shared demo account can’t be blocked.
+Qo‘llab-quvvatlash	Поддержка	Support
+Qo‘llab-quvvatlash AI	Поддержка AI	AI Support
+Camoon yordamchi	Помощник Camoon	Camoon assistant
+AI agent · onlayn	AI-агент · онлайн	AI agent · online
+AI yordamchi bilan gaplashish	Поговорить с AI-помощником	Chat with the AI assistant
+Chatni yopish	Закрыть чат	Close chat
+Tezkor savollar	Быстрые вопросы	Quick questions
+Xabaringiz	Ваше сообщение	Your message
+Savolingizni yozing…	Напишите ваш вопрос…	Type your question…
+Yuborish	Отправить	Send
+Yozmoqda…	Печатает…	Typing…
+Javob olinmadi. Qaytadan urinib ko‘ring.	Не удалось получить ответ. Попробуйте ещё раз.	Couldn’t get a reply. Please try again.
+Hozir javob berolmadim. Birozdan keyin qayta yozing yoki /venues sahifasini oching.	Сейчас не удалось ответить. Напишите позже или откройте /venues.	I couldn’t reply just now. Try again later or open /venues.
+Assalomu alaykum! Men Camoon qo‘llab-quvvatlash AI agentiman. Restoranlar, menyu, bron yoki demo kirish haqida so‘rang.	Здравствуйте! Я AI-агент поддержки Camoon. Спросите про рестораны, меню, бронь или демо-вход.	Hello! I’m Camoon’s AI support agent. Ask about venues, menus, booking, or demo login.
+Qanday restoranlar bor?	Какие есть рестораны?	What restaurants are available?
+Stolni qanday bron qilaman?	Как забронировать стол?	How do I book a table?
+Demo kirish qanday ishlaydi?	Как работает демо-вход?	How does demo login work?
+Menyuni qayerdan ko‘raman?	Где посмотреть меню?	Where can I see the menu?
+Xabar bo‘sh bo‘lishi mumkin emas.	Сообщение не может быть пустым.	Message can’t be empty.
+Xabar juda uzun. Qisqaroq yozing.	Сообщение слишком длинное. Напишите короче.	Message is too long. Please shorten it.
 `;
