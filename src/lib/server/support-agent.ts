@@ -238,7 +238,40 @@ export function localSupportReply(message: string, locale: Locale, knowledge: Si
     );
   }
 
-  if (has(text, "bron", "band", "reserve", "booking", "бронь", "забронир") || (has(text, "stol") && has(text, "qanday", "qanaqa", "how", "как"))) {
+  // Lokatsiya / manzil — bron yo‘riqnomasidan OLDIN (aks holda "bron qilgandim" tushib ketadi)
+  if (
+    has(text, "lokats", "lokatsiya", "location", "где находится", "qayerda", "qayerda joylash", "joylashuv", "manzilini", "адрес", "where is", "map", "xarita")
+    || (has(text, "manzil", "address") && !has(text, "yetkaz", "delivery", "доставк"))
+    || (has(text, "bron") && has(text, "lokats", "manzil", "qayer", "yoq", "topol", "bilmay"))
+  ) {
+    if (venue) {
+      return replyFor(
+        locale,
+        `Bron qilgan joyingiz: ${venue.name}. Joylashuv: ${venue.area}. Telefon: ${venue.phone}. Tafsilot va xarita uchun: ${venue.paths.detail}. Bron tafsilotini /cabinet dan ham ko‘ring.`,
+        `Ваше заведение: ${venue.name}. Район: ${venue.area}. Телефон: ${venue.phone}. Страница: ${venue.paths.detail}. Бронь также в /cabinet.`,
+        `Your venue: ${venue.name}. Area: ${venue.area}. Phone: ${venue.phone}. Details: ${venue.paths.detail}. Also check /cabinet for the booking.`,
+      );
+    }
+    const areas = knowledge.venues.map((item) => `${item.name} — ${item.area} (tel ${item.phone}, ${item.paths.detail})`).join("; ");
+    return replyFor(
+      locale,
+      `Bron joylashuvi joy sahifasida ko‘rsatiladi. /cabinet da bron qaysi restoran ekanini oching, keyin shu joyning hududini ko‘ring. Joylar: ${areas}. Qaysi restoran ekanini yozsangiz, aniq manzilni aytaman.`,
+      `Адрес смотрите на странице заведения. В /cabinet откройте бронь и узнайте ресторан. Места: ${areas}. Напишите название — дам точный район.`,
+      `Location is on each venue page. Open /cabinet to see which restaurant you booked. Venues: ${areas}. Tell me the venue name for the exact area.`,
+    );
+  }
+
+  const askingHowToBook = has(text, "qanday", "qanaqa", "how", "как", "yo'l", "yol")
+    || has(text, "band qil", "bron qilish", "bron qilaman", "забронир");
+  const alreadyBooked = has(text, "bron qilgan", "bron qildim", "band qilgan", "забронировал", "booked");
+  if (
+    !alreadyBooked
+    && (
+      (has(text, "bron", "band", "reserve", "booking", "бронь") && askingHowToBook)
+      || has(text, "забронир")
+      || (has(text, "stol") && has(text, "qanday", "qanaqa", "how", "как"))
+    )
+  ) {
     const booking = venue?.paths.booking ?? "/booking?venue=milliy";
     const rules = venue
       ? replyFor(
@@ -416,13 +449,17 @@ export async function supportAgentReply(input: {
   const conversation: SupportMessage[] = [...history, { role: "user", content: message }];
 
   // API key bo‘lsa — avval aqlli LLM (sayt katalogi bilan). Kalit yo‘q yoki xato bo‘lsa — lokal agent.
-  if (resolveLlmConfig()) {
+  const llmConfig = resolveLlmConfig();
+  if (llmConfig) {
     try {
       const llm = await llmReply(conversation, input.locale, knowledge, message);
       if (llm) return { reply: llm, source: "llm" };
+      console.error(`Camoon support LLM (${llmConfig.label}) returned empty; falling back to local.`);
     } catch (error) {
       console.error("Camoon support LLM failed:", error);
     }
+  } else {
+    console.info("Camoon support: GROQ_API_KEY / OPENAI_API_KEY yo‘q — lokal agent.");
   }
 
   return { reply: localSupportReply(message, input.locale, knowledge), source: "local" };
