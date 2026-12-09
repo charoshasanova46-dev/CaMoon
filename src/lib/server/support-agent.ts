@@ -97,7 +97,8 @@ function resolveLlmConfig(): LlmConfig | null {
     return {
       key: groqKey,
       endpoint: `${customBase || "https://api.groq.com/openai"}/v1/chat/completions`,
-      model: customModel || "llama-3.3-70b-versatile",
+      // Free Groq developer plan: openai/gpt-oss-* (Llama 3.x ids are enterprise-only now).
+      model: customModel || "openai/gpt-oss-20b",
       label: "groq",
     };
   }
@@ -413,7 +414,7 @@ async function llmReply(messages: SupportMessage[], locale: Locale, knowledge: S
   if (!config) return { content: null, error: "no_key" };
 
   const models = config.label === "groq"
-    ? [...new Set([config.model, "llama-3.3-70b-versatile", "llama-3.1-8b-instant"])]
+    ? [...new Set([config.model, "openai/gpt-oss-20b", "openai/gpt-oss-120b"])]
     : [config.model];
 
   const payloadMessages = [
