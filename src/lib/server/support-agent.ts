@@ -46,24 +46,65 @@ function looksLikeVenuesPath(text: string) {
   return /\/?v[eia]?n?u?e?s?\b/.test(fold(text)) || has(text, "venues", "vemues", "venus", "venyues", "katalog");
 }
 
-function systemPrompt(knowledge: SiteKnowledge, question: string) {
-  const snippet = relevantKnowledgeSnippet(knowledge, question, 4500);
-  return `Siz Camoon qo‘llab-quvvatlash AI agentisiz. Camoon — Toshkentdagi restoran/kafe platformasi (menyu, bron, buyurtma, demo boshqaruv).
+function knowledgeContext(knowledge: SiteKnowledge, question: string) {
+  const focused = relevantKnowledgeSnippet(knowledge, question, 5500);
+  const digest = knowledge.digest.length > 9000
+    ? `${knowledge.digest.slice(0, 9000)}…`
+    : knowledge.digest;
+  // Prefer focused snippet, then append broader digest for smarter multi-hop answers.
+  if (focused.length >= digest.length * 0.7) return focused;
+  return `${focused}\n\n---\nQo‘shimcha to‘liq katalog:\n${digest}`;
+}
 
-Qoidalar:
-- JAVOBNI FAQAT quyidagi sayt ma’lumotlariga asoslang. O‘ylab topmang.
-- Narx, taom, zal, ish vaqti, telefon — faqat bazadagi qiymatlardan.
-- Javoblar qisqa, do‘stona va aniq (2–8 jumla).
-- Foydalanuvchi tiliga mos javob bering (uz / ru / en).
-- Shikoyatda avval uzr, keyin telefon va /cabinet.
-- Yo‘l xatolarini tushuning (/vemues → /venues).
-- Payme/Click — sinov to‘lovi, haqiqiy pul yechilmaydi.
-- Noma’lum bo‘lsa — shuni ayting va /venues yoki tegishli sahifani ko‘rsating.
+function systemPrompt(knowledge: SiteKnowledge, question: string) {
+  const context = knowledgeContext(knowledge, question);
+  return `Siz Camoon’ning aqlli qo‘llab-quvvatlash AI agentisiz.
+Camoon — Toshkentdagi restoran/kafe platformasi: menyu, stol bron, buyurtma, demo rollar, mehmon kabineti.
+
+Maqsad: foydalanuvchiga aniq, foydali va tabiiy javob berish. Savolni tushunib, kerak bo‘lsa qisqa yo‘l-yo‘riq bering.
+
+Qat’iy qoidalar:
+1) Faqat quyidagi SAYT MA’LUMOTLARIGA tayaning. O‘ylab topmang, taxminiy narx/telefon yozmang.
+2) Narx, taom, zal, ish vaqti, telefon, bonus — faqat bazadagi qiymatlar.
+3) Javob 2–8 jumla, do‘stona, amaliy. Kerakli URL ni ko‘rsating (/venues, /menu?venue=…, /booking?venue=…, /cabinet, /auth).
+4) Foydalanuvchi tilida javob bering (uz / ru / en).
+5) Shikoyatda avval uzr, keyin telefon va /cabinet.
+6) Yo‘l xatolarini tuzating (/vemues → /venues).
+7) Payme/Click — sinov to‘lovi, haqiqiy pul yechilmaydi.
+8) Ma’lumot bo‘lmasa — ochiq ayting va qayerdan topishni ko‘rsating.
 
 Sayt ma’lumotlari (joriy):
-${snippet}
+${context}
 
-To‘liq digest qisqacha: ${knowledge.venues.length} joy, ${knowledge.dishes.length} taom. Umumiy aloqa: ${knowledge.contact.address} · ${knowledge.contact.phone}`;
+Statistika: ${knowledge.venues.length} joy, ${knowledge.dishes.length} taom.
+Umumiy aloqa: ${knowledge.contact.address} · ${knowledge.contact.phone}`;
+}
+
+type LlmConfig = { key: string; endpoint: string; model: string; label: string };
+
+function resolveLlmConfig(): LlmConfig | null {
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  const openAiKey = process.env.OPENAI_API_KEY?.trim();
+  const customBase = process.env.CAMOON_SUPPORT_BASE_URL?.trim()?.replace(/\/$/, "");
+  const customModel = process.env.CAMOON_SUPPORT_MODEL?.trim();
+
+  if (groqKey) {
+    return {
+      key: groqKey,
+      endpoint: `${customBase || "https://api.groq.com/openai"}/v1/chat/completions`,
+      model: customModel || "llama-3.3-70b-versatile",
+      label: "groq",
+    };
+  }
+  if (openAiKey) {
+    return {
+      key: openAiKey,
+      endpoint: `${customBase || "https://api.openai.com"}/v1/chat/completions`,
+      model: customModel || "gpt-4o-mini",
+      label: "openai",
+    };
+  }
+  return null;
 }
 
 function formatDishLine(locale: Locale, dish: KnowledgeDish) {
@@ -330,29 +371,19 @@ export function localSupportReply(message: string, locale: Locale, knowledge: Si
 }
 
 async function llmReply(messages: SupportMessage[], locale: Locale, knowledge: SiteKnowledge, question: string): Promise<string | null> {
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  const openAiKey = process.env.OPENAI_API_KEY?.trim();
-  const endpoint = groqKey
-    ? "https://api.groq.com/openai/v1/chat/completions"
-    : openAiKey
-      ? "https://api.openai.com/v1/chat/completions"
-      : null;
-  const key = groqKey || openAiKey;
-  if (!endpoint || !key) return null;
+  const config = resolveLlmConfig();
+  if (!config) return null;
 
-  const model = process.env.CAMOON_SUPPORT_MODEL?.trim()
-    || (groqKey ? "llama-3.3-70b-versatile" : "gpt-4o-mini");
-
-  const response = await fetch(endpoint, {
+  const response = await fetch(config.endpoint, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${key}`,
+      Authorization: `Bearer ${config.key}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model,
-      temperature: 0.2,
-      max_tokens: 520,
+      model: config.model,
+      temperature: 0.25,
+      max_tokens: 650,
       messages: [
         { role: "system", content: `${systemPrompt(knowledge, question)}\n${localeHint(locale)}` },
         ...messages.slice(-12).map((item) => ({ role: item.role, content: item.content.slice(0, 1200) })),
@@ -361,7 +392,7 @@ async function llmReply(messages: SupportMessage[], locale: Locale, knowledge: S
   });
 
   if (!response.ok) {
-    console.error("Camoon support LLM:", response.status, await response.text().catch(() => ""));
+    console.error(`Camoon support LLM (${config.label}):`, response.status, await response.text().catch(() => ""));
     return null;
   }
 
@@ -382,22 +413,16 @@ export async function supportAgentReply(input: {
     .slice(-10);
 
   const knowledge = await getSiteKnowledge();
-  const folded = fold(message);
-  const factHit = findDishesInText(knowledge, message).length > 0
-    || findVenuesInText(knowledge, message).length > 0
-    || ["narx", "narxi", "price", "menyu", "taom", "ish vaqt", "telefon", "bron", "bonus"].some((word) => folded.includes(fold(word)));
-
-  // Concrete catalog facts stay on the local knowledge agent so answers match the DB 100%.
-  if (factHit) {
-    return { reply: localSupportReply(message, input.locale, knowledge), source: "local" };
-  }
-
   const conversation: SupportMessage[] = [...history, { role: "user", content: message }];
-  try {
-    const llm = await llmReply(conversation, input.locale, knowledge, message);
-    if (llm) return { reply: llm, source: "llm" };
-  } catch (error) {
-    console.error("Camoon support LLM failed:", error);
+
+  // API key bo‘lsa — avval aqlli LLM (sayt katalogi bilan). Kalit yo‘q yoki xato bo‘lsa — lokal agent.
+  if (resolveLlmConfig()) {
+    try {
+      const llm = await llmReply(conversation, input.locale, knowledge, message);
+      if (llm) return { reply: llm, source: "llm" };
+    } catch (error) {
+      console.error("Camoon support LLM failed:", error);
+    }
   }
 
   return { reply: localSupportReply(message, input.locale, knowledge), source: "local" };
