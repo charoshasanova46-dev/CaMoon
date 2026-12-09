@@ -50,7 +50,14 @@ export async function POST(request: NextRequest) {
 
     const result = await supportAgentReply({ message, locale: replyLocale, history });
     return NextResponse.json(
-      { ok: true, data: { reply: result.reply, source: result.source } },
+      {
+        ok: true,
+        data: {
+          reply: result.reply,
+          source: result.source,
+          ...(result.llmError ? { llmError: result.llmError } : {}),
+        },
+      },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

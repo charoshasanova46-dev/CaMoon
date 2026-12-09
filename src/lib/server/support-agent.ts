@@ -408,42 +408,63 @@ export function localSupportReply(message: string, locale: Locale, knowledge: Si
   );
 }
 
-async function llmReply(messages: SupportMessage[], locale: Locale, knowledge: SiteKnowledge, question: string): Promise<string | null> {
+async function llmReply(messages: SupportMessage[], locale: Locale, knowledge: SiteKnowledge, question: string): Promise<{ content: string | null; error?: string }> {
   const config = resolveLlmConfig();
-  if (!config) return null;
+  if (!config) return { content: null, error: "no_key" };
 
-  const response = await fetch(config.endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${config.key}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: config.model,
-      temperature: 0.25,
-      max_tokens: 650,
-      messages: [
-        { role: "system", content: `${systemPrompt(knowledge, question)}\n${localeHint(locale)}` },
-        ...messages.slice(-12).map((item) => ({ role: item.role, content: item.content.slice(0, 1200) })),
-      ],
-    }),
-  });
+  const models = config.label === "groq"
+    ? [...new Set([config.model, "llama-3.3-70b-versatile", "llama-3.1-8b-instant"])]
+    : [config.model];
 
-  if (!response.ok) {
-    console.error(`Camoon support LLM (${config.label}):`, response.status, await response.text().catch(() => ""));
-    return null;
+  const payloadMessages = [
+    { role: "system" as const, content: `${systemPrompt(knowledge, question)}\n${localeHint(locale)}` },
+    ...messages.slice(-12).map((item) => ({ role: item.role, content: item.content.slice(0, 1200) })),
+  ];
+
+  let lastError = "unknown";
+  for (const model of models) {
+    try {
+      const response = await fetch(config.endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.25,
+          max_tokens: 650,
+          messages: payloadMessages,
+        }),
+      });
+
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        lastError = `${response.status}:${body.slice(0, 180)}`;
+        console.error(`Camoon support LLM (${config.label}/${model}):`, lastError);
+        // Invalid key / quota — stop retrying other models
+        if (response.status === 401 || response.status === 403 || response.status === 429) break;
+        continue;
+      }
+
+      const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+      const content = payload.choices?.[0]?.message?.content?.trim();
+      if (content) return { content };
+      lastError = "empty_content";
+    } catch (error) {
+      lastError = error instanceof Error ? error.message.slice(0, 180) : "fetch_failed";
+      console.error("Camoon support LLM failed:", error);
+    }
   }
 
-  const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
-  const content = payload.choices?.[0]?.message?.content?.trim();
-  return content || null;
+  return { content: null, error: lastError };
 }
 
 export async function supportAgentReply(input: {
   message: string;
   locale: Locale;
   history?: SupportMessage[];
-}): Promise<{ reply: string; source: "llm" | "local" }> {
+}): Promise<{ reply: string; source: "llm" | "local"; llmError?: string }> {
   const message = input.message.trim().slice(0, 1200);
   const history = (input.history ?? [])
     .filter((item) => item.role === "user" || item.role === "assistant")
@@ -454,17 +475,14 @@ export async function supportAgentReply(input: {
   const conversation: SupportMessage[] = [...history, { role: "user", content: message }];
 
   // API key bo‘lsa — avval aqlli LLM (sayt katalogi bilan). Kalit yo‘q yoki xato bo‘lsa — lokal agent.
-  const llmConfig = resolveLlmConfig();
-  if (llmConfig) {
-    try {
-      const llm = await llmReply(conversation, input.locale, knowledge, message);
-      if (llm) return { reply: llm, source: "llm" };
-      console.error(`Camoon support LLM (${llmConfig.label}) returned empty; falling back to local.`);
-    } catch (error) {
-      console.error("Camoon support LLM failed:", error);
-    }
-  } else {
-    console.info("Camoon support: GROQ_API_KEY / OPENAI_API_KEY yo‘q — lokal agent.");
+  if (resolveLlmConfig()) {
+    const llm = await llmReply(conversation, input.locale, knowledge, message);
+    if (llm.content) return { reply: llm.content, source: "llm" };
+    return {
+      reply: localSupportReply(message, input.locale, knowledge),
+      source: "local",
+      llmError: llm.error,
+    };
   }
 
   return { reply: localSupportReply(message, input.locale, knowledge), source: "local" };
