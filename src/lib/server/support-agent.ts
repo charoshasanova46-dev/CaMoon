@@ -82,6 +82,11 @@ Umumiy aloqa: ${knowledge.contact.address} · ${knowledge.contact.phone}`;
 
 type LlmConfig = { key: string; endpoint: string; model: string; label: string };
 
+/** True when a support LLM API key is present (does not call the provider). */
+export function supportLlmConfigured() {
+  return !!resolveLlmConfig();
+}
+
 function resolveLlmConfig(): LlmConfig | null {
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const openAiKey = process.env.OPENAI_API_KEY?.trim();
