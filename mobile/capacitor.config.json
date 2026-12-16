@@ -1,0 +1,30 @@
+{
+  "appId": "uz.camoon.app",
+  "appName": "Camoon",
+  "webDir": "www",
+  "server": {
+    "url": "https://camoon.vercel.app",
+    "cleartext": false,
+    "androidScheme": "https",
+    "allowNavigation": [
+      "camoon.vercel.app",
+      "*.vercel.app",
+      "*.neon.tech"
+    ]
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#a14b36",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#a14b36"
+    }
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#a14b36"
+  }
+}
