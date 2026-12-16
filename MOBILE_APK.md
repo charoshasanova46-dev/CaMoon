@@ -3,31 +3,34 @@
 Camoon web-sayti (`https://camoon.vercel.app`) Android ilova sifatida ochiladi.
 Ilova ichida to‘liq sayt ishlaydi: menyu, bron, kabinet, qo‘llab-quvvatlash AI.
 
-## APK ni qayerdan olish
+## Tayyor APK
 
-### Usul 1 — GitHub Actions (tavsiya)
+- **Asosiy fayl:** `D:\project\Camoon.apk`
+- **Nusxa:** `D:\project\dist\Camoon.apk`
+- **Package:** `uz.camoon.app`
+- **Min Android:** 6.0+ (API 23) — deyarli barcha zamonaviy telefonlar
 
-1. Kod `main` ga push qilingandan keyin Actions ishga tushadi.
-2. Ochiladi: https://github.com/charoshasanova46-dev/CaMoon/actions
-3. **Build Camoon APK** → muvaffaqiyatli run → **Artifacts** → `camoon-debug-apk`
-4. Yuklab olingan `app-debug.apk` ni telefonga ko‘chiring va o‘rnating.
+### Telefonga o‘rnatish
 
-> Birinchi marta: telefon sozlamalarida «Noma’lum manbalardan o‘rnatish» ga ruxsat bering.
+1. `Camoon.apk` ni telefonga yuboring (Telegram/USB/Drive).
+2. Faylni oching → **O‘rnatish**.
+3. Agar so‘ralsa: **Noma’lum manbalarga ruxsat** bering.
+4. Internet yoqilgan bo‘lsin — ilova jonli saytni ochadi.
 
-### Usul 2 — Android Studio (kompyuterda)
+> APK — **faqat Android** uchun. iPhone uchun App Store / IPA kerak (alohida).
 
-1. JDK 17+ va Android Studio o‘rnating.
-2. Terminalda:
+## Qayta yig‘ish (developer)
 
 ```bash
 cd mobile
 npm install
 npx cap sync android
-npx cap open android
+cd android
+# JAVA_HOME = JDK 21, ANDROID_HOME = Android SDK
+gradlew.bat assembleDebug
 ```
 
-3. Android Studio: **Build → Build Bundle(s) / APK(s) → Build APK(s)**
-4. APK yo‘li: `mobile/android/app/build/outputs/apk/debug/app-debug.apk`
+Chiqish: `mobile/android/app/build/outputs/apk/debug/app-debug.apk`
 
 ## Texnik qisqa
 

@@ -37,10 +37,15 @@ mobile/android/.gradle
 mobile/android/build
 mobile/android/app/build
 mobile/android/capacitor-cordova-android-plugins/build
-*.apk
+mobile/android/local.properties
 *.aab
 *.keystore
 !mobile/**/debug.keystore
+!Camoon.apk
+!dist/*.apk
+
+# Local JDK / Android SDK used only for building APK
+.tools/
 
 # playwright test artefacts
 test-results
